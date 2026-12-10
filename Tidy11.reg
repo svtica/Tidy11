@@ -33,14 +33,20 @@ Windows Registry Editor Version 5.00
 "DisableClickToDo"=dword:00000001
 "TurnOffSavingSnapshots"=dword:00000001
 "DisableSettingsAgent"=dword:00000001
-"DisableAgentConnectors"=dword:00000001
-"DisableAgentWorkspaces"=dword:00000001
-"DisableRemoteAgentConnectors"=dword:00000001
+"AllowRecallExport"=dword:00000000
+; Agent policies are tri-state: 0 = user decides, 1 = force enable, 2 = force disable
+"DisableAgentConnectors"=dword:00000002
+"DisableAgentWorkspaces"=dword:00000002
+"DisableRemoteAgentConnectors"=dword:00000002
 
 ; ---------- App privacy: generative AI access ----------
 [HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy]
 "LetAppsAccessGenerativeAI"=dword:00000002
 "LetAppsAccessSystemAIModels"=dword:00000002
+
+; ---------- Notepad AI (Notepad administrative template) ----------
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\WindowsNotepad]
+"DisableAIFeatures"=dword:00000001
 
 ; ---------- Paint AI ----------
 [HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint]
@@ -60,6 +66,8 @@ Windows Registry Editor Version 5.00
 "BuiltInAIAPIsEnabled"=dword:00000000
 "AIGenThemesEnabled"=dword:00000000
 "ShareBrowsingHistoryWithCopilotSearchAllowed"=dword:00000000
+"Microsoft365CopilotChatIconEnabled"=dword:00000000
+"EdgeCopilotEnabled"=dword:00000000
 "HideFirstRunExperience"=dword:00000001
 "StartupBoostEnabled"=dword:00000000
 "BackgroundModeEnabled"=dword:00000000

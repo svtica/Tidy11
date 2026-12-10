@@ -28,7 +28,10 @@ GUI: *Copilot / AI — Windows OS*
 | Recall enablement | `…\WindowsAI!AllowRecallEnablement` | (absent) → `0` | 🟢 | Snapshot ⚠ |
 | Click To Do | `…\WindowsAI!DisableClickToDo` | (absent) → `1` | 🟢 | Snapshot ⚠ |
 | Recall snapshots | `…\WindowsAI!TurnOffSavingSnapshots` | (absent) → `1` | 🟢 | Snapshot ⚠ |
-| Settings Agent / Connectors / Workspaces | `…\WindowsAI!Disable*` | (absent) → `1` | 🟢 | Snapshot ⚠ |
+| Settings Agent (HKLM only) | `…\WindowsAI!DisableSettingsAgent` | (absent) → `1` | 🟢 | Snapshot ⚠ |
+| Agent workspaces / agent connectors / remote agent connectors (HKLM only) | `…\WindowsAI!DisableAgentWorkspaces / DisableAgentConnectors / DisableRemoteAgentConnectors` | (absent = `0`, user decides) → `2` (force disable). **Enum, not boolean: `1` = force enable.** Earlier Tidy11 versions wrote `1`; apply now writes `2` and clears the stale HKCU copies | 🟢 | Snapshot ⚠ |
+| Recall export | `…\WindowsAI!AllowRecallExport` | (absent = `0`) → `0` (explicit) | 🟢 | Snapshot ⚠ |
+| Recall data providers (App Actions) | `HKCU\…\WindowsAI!DisableRecallDataProviders` | (absent) → `1` | 🟢 | Snapshot ⚠ |
 | App privacy: GenAI models | `…\AppPrivacy!LetAppsAccessGenerativeAI` | (absent / 1) → `2` (Deny) | 🟢 | Snapshot ⚠ |
 | App privacy: System AI models | `…\AppPrivacy!LetAppsAccessSystemAIModels` | (absent / 1) → `2` (Deny) | 🟢 | Snapshot ⚠ |
 | Taskbar Copilot button | `HKCU\…\Explorer\Advanced!ShowCopilotButton` | `1` → `0` | 🟢 | Snapshot ✅ |
@@ -44,6 +47,10 @@ GUI: *Copilot / AI — Windows OS*
 | Feature Management velocity overrides | `HKLM\SYSTEM\CurrentControlSet\Control\FeatureManagement\Overrides\8\<id>!EnabledState` | (absent) → `1` | 🟡 | Snapshot ✅ |
 | Gaming Copilot block | `HKLM\…\GamingCompanionHostOptions` | enabled → `ActivationType=0` | 🟢 | Snapshot ⚠ |
 
+> **Note — editions:** Microsoft documents the Settings agent and agent policies for Enterprise, Education and IoT Enterprise only. Pro may ignore them; Tidy11 logs a warning on other editions.
+>
+> **Note — Windows releases:** checked against 24H2 (build 26100), 25H2 (26200) and 26H1 (28000). 26H1 ships only on new hardware platforms and is not an upgrade target for 24H2/25H2 devices; the same keys apply. Tidy11 logs the build at the start of every pass and warns on a newer, unknown build.
+
 > **Note — velocity IDs:** Microsoft uses these to flight features; IDs may shift across cumulative updates. Not dangerous, but may need refreshing after a major Windows update.
 
 ---
@@ -58,6 +65,7 @@ GUI: *Remove Copilot/Recall Appx packages* — **unticked by default, gated by a
 | Remove `Microsoft.Windows.Ai.Copilot.Provider*` | 🔴 | Snapshot ❌ |
 | Remove `MicrosoftWindows.Client.Recall*` | 🔴 | Snapshot ❌ |
 | Remove `Microsoft.MicrosoftOfficeHub*` | 🔴 | Snapshot ❌ |
+| Policy `…\WindowsAI!RemoveMicrosoftCopilotApp=1` (HKLM + HKCU): Microsoft's one-time uninstall of the Copilot app (25H2 with the April 2026 update, 26H1; Pro/Enterprise/Education; only where the user did not install it and has not launched it recently) | 🟡 | Snapshot ⚠ (policy cleared on revert, app not reinstalled) |
 
 🔴 **Irreversible.** Restore requires reinstalling from the Microsoft Store (Store ID `9NHT9RB2F4HD` for Copilot).
 
@@ -71,11 +79,12 @@ GUI: *Copilot / AI — Apps*
 |---|---|---|---|---|
 | Paint AI (5 keys) | `HKLM\…\Policies\Paint!Disable*` | (absent) → `1` | 🟢 | Snapshot ⚠ |
 | Edge Copilot sidebar | `HKLM\…\Policies\Edge!HubsSidebarEnabled` | (absent / 1) → `0` | 🟢 | Snapshot ✅ |
-| Edge AI features (8 keys) | `HKLM\…\Policies\Edge!CopilotPageContext / EdgeHistoryAISearchEnabled / ComposeInlineEnabled / BuiltInAIAPIsEnabled / AIGenThemesEnabled / ShareBrowsingHistoryWithCopilotSearchAllowed / Microsoft365CopilotChatIconEnabled / EdgeEntraCopilotPageContext` | (absent) → `0` | 🟢 | Snapshot ✅ |
+| Edge AI features (9 keys) | `HKLM\…\Policies\Edge!CopilotPageContext / EdgeHistoryAISearchEnabled / ComposeInlineEnabled / BuiltInAIAPIsEnabled / AIGenThemesEnabled / ShareBrowsingHistoryWithCopilotSearchAllowed / Microsoft365CopilotChatIconEnabled / EdgeEntraCopilotPageContext / EdgeCopilotEnabled` | (absent) → `0` | 🟢 | Snapshot ✅ |
 | Office Copilot master | `HKLM\…\office\16.0\common\copilot!disablecopilot` | (absent) → `1` | 🟢 | Snapshot ✅ |
 | Word / Excel / PPT / OneNote / Outlook Copilot | `HKCU\…\Office\16.0\<App>\Copilot!Enabled` | `1` → `0` | 🟢 | Snapshot ⚠ |
 | Outlook BusinessChat add-in | `HKCU\…\Outlook\Addins\…BusinessChat.Addin!LoadBehavior` | `3` → `0` | 🟢 | Snapshot ⚠ |
 | Notepad AI (3 keys) | `HKCU\Software\Microsoft\Notepad!CopilotEnabled` etc. | `1` → `0` | 🟢 | Snapshot ✅ |
+| Notepad AI policy (administrative template, Notepad 11.2503+) | `HKLM\SOFTWARE\Policies\WindowsNotepad!DisableAIFeatures` | (absent) → `1` | 🟢 | Snapshot ✅ |
 
 ---
 
