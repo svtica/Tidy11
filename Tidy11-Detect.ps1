@@ -37,6 +37,10 @@ $checks = @(
     @{ P='HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot'; N='TurnOffWindowsCopilot'; V=1; Cat='Copilot' }
     # Recall / WindowsAI
     @{ P='HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI'; N='DisableAIDataAnalysis'; V=1; Cat='Recall' }
+    # Agentic features (2 = force disable; Tidy11 <= 1.0 wrote 1 = force enable)
+    @{ P='HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI'; N='DisableAgentWorkspaces'; V=2; Cat='AgentWorkspaces' }
+    # Notepad AI
+    @{ P='HKLM:\SOFTWARE\Policies\WindowsNotepad'; N='DisableAIFeatures'; V=1; Cat='NotepadAI' }
     # Telemetry
     @{ P='HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection'; N='AllowTelemetry'; V=0; Cat='Telemetry' }  # checked loosely below
     # Ads / Spotlight
@@ -59,6 +63,7 @@ $checks = @(
     @{ P='HKLM:\SOFTWARE\Policies\Microsoft\Windows\GameDVR'; N='AllowGameDVR'; V=0; Cat='GameDVR' }
     # Edge Copilot sidebar
     @{ P='HKLM:\SOFTWARE\Policies\Microsoft\Edge'; N='HubsSidebarEnabled'; V=0; Cat='EdgeCopilot' }
+    @{ P='HKLM:\SOFTWARE\Policies\Microsoft\Edge'; N='EdgeCopilotEnabled'; V=0; Cat='EdgeCopilotEnabled' }
     # WER
     @{ P='HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Error Reporting'; N='Disabled'; V=1; Cat='WER' }
 )

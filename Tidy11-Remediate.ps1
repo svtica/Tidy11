@@ -71,6 +71,8 @@ function Get-TelemetryMinValue {
 }
 
 Write-Output '=== Tidy11 remediation starting ==='
+$cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction SilentlyContinue
+if ($cv) { Write-Output "Windows build $($cv.CurrentBuild).$($cv.UBR) ($($cv.DisplayVersion)), edition $($cv.EditionID)" }
 
 # ============================================================================
 # 1. Copilot / WindowsAI / Recall
@@ -81,9 +83,17 @@ Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'AllowRecallEnable
 Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'DisableClickToDo'          'DWord' 1 | Out-Null
 Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'TurnOffSavingSnapshots'    'DWord' 1 | Out-Null
 Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'DisableSettingsAgent'      'DWord' 1 | Out-Null
-Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'DisableAgentConnectors'    'DWord' 1 | Out-Null
-Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'DisableAgentWorkspaces'    'DWord' 1 | Out-Null
-Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'DisableRemoteAgentConnectors' 'DWord' 1 | Out-Null
+Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'AllowRecallExport'         'DWord' 0 | Out-Null
+# Agent policies are tri-state: 0 = user decides, 1 = FORCE ENABLE, 2 = force disable
+Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'DisableAgentConnectors'    'DWord' 2 | Out-Null
+Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'DisableAgentWorkspaces'    'DWord' 2 | Out-Null
+Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'DisableRemoteAgentConnectors' 'DWord' 2 | Out-Null
+# Optional: Microsoft's one-time Copilot app uninstall policy (25H2 April 2026+, 26H1).
+# Off by default because the removal is not undone by a revert.
+$RemoveCopilotApp = $false
+if ($RemoveCopilotApp) {
+    Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'RemoveMicrosoftCopilotApp' 'DWord' 1 | Out-Null
+}
 Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy' 'LetAppsAccessGenerativeAI'   'DWord' 2 | Out-Null
 Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy' 'LetAppsAccessSystemAIModels' 'DWord' 2 | Out-Null
 
@@ -106,12 +116,19 @@ $edgePolicies = @{
     'BuiltInAIAPIsEnabled'                     = 0
     'AIGenThemesEnabled'                       = 0
     'ShareBrowsingHistoryWithCopilotSearchAllowed' = 0
+    'Microsoft365CopilotChatIconEnabled'       = 0
+    'EdgeCopilotEnabled'                       = 0
     'StartupBoostEnabled'                      = 0
     'BackgroundModeEnabled'                    = 0
 }
 foreach ($k in $edgePolicies.Keys) {
     Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' $k 'DWord' $edgePolicies[$k] | Out-Null
 }
+
+# ============================================================================
+# 3b. Notepad AI (machine policy of the Notepad administrative template)
+# ============================================================================
+Set-Reg 'HKLM:\SOFTWARE\Policies\WindowsNotepad' 'DisableAIFeatures' 'DWord' 1 | Out-Null
 
 # ============================================================================
 # 4. Telemetry (sevsec)
@@ -190,13 +207,13 @@ Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\office\16.0\common\copilot' 'disablec
 try {
     reg.exe load 'HKU\DefaultUserTidy11' "$env:SystemDrive\Users\Default\NTUSER.DAT" 2>$null | Out-Null
     $duKeys = @(
-        @{ P='HKU:\DefaultUserTidy11\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot'; N='TurnOffWindowsCopilot'; V=1 }
-        @{ P='HKU:\DefaultUserTidy11\SOFTWARE\Policies\Microsoft\Windows\WindowsAI'; N='DisableAIDataAnalysis'; V=1 }
-        @{ P='HKU:\DefaultUserTidy11\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'; N='ShowCopilotButton'; V=0 }
-        @{ P='HKU:\DefaultUserTidy11\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'; N='Start_IrisRecommendations'; V=0 }
-        @{ P='HKU:\DefaultUserTidy11\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'; N='TaskbarAl'; V=0 }
-        @{ P='HKU:\DefaultUserTidy11\Software\Microsoft\Windows\CurrentVersion\Search'; N='BingSearchEnabled'; V=0 }
-        @{ P='HKU:\DefaultUserTidy11\Software\Microsoft\Input\Settings'; N='InsightsEnabled'; V=0 }
+        @{ P='Registry::HKEY_USERS\DefaultUserTidy11\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot'; N='TurnOffWindowsCopilot'; V=1 }
+        @{ P='Registry::HKEY_USERS\DefaultUserTidy11\SOFTWARE\Policies\Microsoft\Windows\WindowsAI'; N='DisableAIDataAnalysis'; V=1 }
+        @{ P='Registry::HKEY_USERS\DefaultUserTidy11\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'; N='ShowCopilotButton'; V=0 }
+        @{ P='Registry::HKEY_USERS\DefaultUserTidy11\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'; N='Start_IrisRecommendations'; V=0 }
+        @{ P='Registry::HKEY_USERS\DefaultUserTidy11\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'; N='TaskbarAl'; V=0 }
+        @{ P='Registry::HKEY_USERS\DefaultUserTidy11\Software\Microsoft\Windows\CurrentVersion\Search'; N='BingSearchEnabled'; V=0 }
+        @{ P='Registry::HKEY_USERS\DefaultUserTidy11\Software\Microsoft\Input\Settings'; N='InsightsEnabled'; V=0 }
     )
     foreach ($k in $duKeys) { Set-Reg $k.P $k.N 'DWord' $k.V | Out-Null }
     [GC]::Collect()

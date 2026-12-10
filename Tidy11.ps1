@@ -460,6 +460,7 @@ $runAction = {
         $phase = if ($isRevert) { 'REVERT pass' } else { 'DISABLE pass' }
         Write-Log "$phase starting"
         Write-Log ('=' * 70)
+        Write-Tidy11ReleaseInfo
 
         # --- auto-snapshot before making changes (disable pass only) ---
         if (-not $isRevert) {

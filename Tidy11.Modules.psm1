@@ -351,6 +351,44 @@ function Remove-BlockDomain {
     }
 }
 
+# --- Windows release detection -------------------------------------------
+# Build -> feature update. 26H1 (build 28000) ships only on new hardware
+# platforms and is not an upgrade target for 24H2/25H2 devices; the policies
+# Tidy11 sets are the same on all three.
+$script:Tidy11KnownReleases = @{
+    '22621' = '22H2'; '22631' = '23H2'; '26100' = '24H2'; '26200' = '25H2'; '28000' = '26H1'
+}
+
+function Get-Tidy11WindowsRelease {
+    $cv = try { Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop } catch { $null }
+    $build = if ($cv) { [string]$cv.CurrentBuild } else { '' }
+    $release = if ($script:Tidy11KnownReleases.ContainsKey($build)) { $script:Tidy11KnownReleases[$build] }
+               elseif ($cv -and $cv.DisplayVersion) { [string]$cv.DisplayVersion }
+               else { 'unknown' }
+    [pscustomobject]@{
+        Build   = $build
+        UBR     = if ($cv) { [string]$cv.UBR } else { '' }
+        Release = $release
+        Known   = $script:Tidy11KnownReleases.ContainsKey($build)
+        Edition = if ($cv) { [string]$cv.EditionID } else { 'unknown' }
+    }
+}
+
+# True when the edition is not one where Microsoft documents the agent /
+# Settings agent policies (Enterprise, Education, IoT Enterprise).
+function Test-Tidy11EnterpriseOnlyPolicy {
+    $ed = (Get-Tidy11WindowsRelease).Edition
+    return -not ($ed -match 'Enterprise|Education|IoT')
+}
+
+function Write-Tidy11ReleaseInfo {
+    $r = Get-Tidy11WindowsRelease
+    Write-Info "Windows 11 $($r.Release) - build $($r.Build).$($r.UBR) - edition $($r.Edition)"
+    if (-not $r.Known) {
+        Write-Warn "Build $($r.Build) is newer than the builds Tidy11 was checked against (up to 28000 / 26H1). Run Verify afterwards."
+    }
+}
+
 # --- Edition detection (for telemetry level) -----------------------------
 function Get-TelemetryMinValue {
     try {
@@ -674,6 +712,14 @@ function Invoke-NotepadAI {
     foreach ($n in 'CopilotEnabled','AIFeaturesEnabled','ShowAIFeatures') {
         Invoke-Safely { Set-Reg 'HKCU:\Software\Microsoft\Notepad' $n 'DWord' $v } "Notepad $n = $v"
     }
+    # Machine policy of the Notepad administrative template (Notepad 11.2503+):
+    # the reliable switch on current builds, where the app keeps its own
+    # preferences in a settings.dat file instead of the registry.
+    if ($Revert) {
+        Invoke-Safely { Remove-RegValue 'HKLM:\SOFTWARE\Policies\WindowsNotepad' 'DisableAIFeatures' } "Notepad AI policy cleared"
+    } else {
+        Invoke-Safely { Set-Reg 'HKLM:\SOFTWARE\Policies\WindowsNotepad' 'DisableAIFeatures' 'DWord' 1 } "Notepad AI policy off (HKLM)"
+    }
 }
 
 function Show-TeamsReminder {
@@ -699,10 +745,39 @@ function Invoke-CopilotNative {
         Invoke-Safely { Set-Reg "$hive\SOFTWARE\Policies\Microsoft\Windows\WindowsAI" 'AllowRecallEnablement'  'DWord' $e } "$hive AllowRecallEnablement"
         Invoke-Safely { Set-Reg "$hive\SOFTWARE\Policies\Microsoft\Windows\WindowsAI" 'DisableClickToDo'       'DWord' $d } "$hive DisableClickToDo"
         Invoke-Safely { Set-Reg "$hive\SOFTWARE\Policies\Microsoft\Windows\WindowsAI" 'TurnOffSavingSnapshots' 'DWord' $d } "$hive TurnOffSavingSnapshots"
-        Invoke-Safely { Set-Reg "$hive\SOFTWARE\Policies\Microsoft\Windows\WindowsAI" 'DisableSettingsAgent'   'DWord' $d } "$hive DisableSettingsAgent"
-        Invoke-Safely { Set-Reg "$hive\SOFTWARE\Policies\Microsoft\Windows\WindowsAI" 'DisableAgentConnectors' 'DWord' $d } "$hive DisableAgentConnectors"
-        Invoke-Safely { Set-Reg "$hive\SOFTWARE\Policies\Microsoft\Windows\WindowsAI" 'DisableAgentWorkspaces' 'DWord' $d } "$hive DisableAgentWorkspaces"
-        Invoke-Safely { Set-Reg "$hive\SOFTWARE\Policies\Microsoft\Windows\WindowsAI" 'DisableRemoteAgentConnectors' 'DWord' $d } "$hive DisableRemoteAgentConnectors"
+    }
+
+    # --- Agentic features (Settings agent, agent workspaces, MCP agent connectors) ---
+    # Device-scope policies (Policy CSP WindowsAI). The three agent policies are
+    # tri-state enums, not booleans: 0 = user decides, 1 = FORCE ENABLE,
+    # 2 = force disable. Tidy11 <= 1.0 wrote 1 here (which force-enabled the
+    # agents on builds that honor the policy) and also wrote them under HKCU,
+    # where no such user policy exists. Apply now writes 2 in HKLM and cleans
+    # the stale HKCU values; revert removes the values (back to "user decides").
+    # Microsoft documents these for Enterprise / Education / IoT Enterprise;
+    # Pro may ignore them (see Test-Tidy11EnterpriseOnlyPolicy).
+    $agentEnums = 'DisableAgentConnectors','DisableAgentWorkspaces','DisableRemoteAgentConnectors'
+    foreach ($n in $agentEnums) {
+        Invoke-Safely { Remove-RegValue 'HKCU:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' $n } "HKCU: stale $n cleared"
+        if ($Revert) {
+            Invoke-Safely { Remove-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' $n } "HKLM: $n cleared (user decides)"
+        } else {
+            Invoke-Safely { Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' $n 'DWord' 2 } "HKLM: $n = 2 (force disable)"
+        }
+    }
+    Invoke-Safely { Remove-RegValue 'HKCU:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'DisableSettingsAgent' } "HKCU: stale DisableSettingsAgent cleared"
+    Invoke-Safely { Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'DisableSettingsAgent' 'DWord' $d } "HKLM: DisableSettingsAgent"
+
+    # --- Recall extras (24H2+): export of Recall data, data providers of App Actions ---
+    if ($Revert) {
+        Invoke-Safely { Remove-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'AllowRecallExport' } "Recall export policy cleared"
+        Invoke-Safely { Remove-RegValue 'HKCU:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'DisableRecallDataProviders' } "Recall data providers policy cleared"
+    } else {
+        Invoke-Safely { Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'AllowRecallExport' 'DWord' 0 } "Recall export denied"
+        Invoke-Safely { Set-Reg 'HKCU:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'DisableRecallDataProviders' 'DWord' 1 } "Recall data providers off"
+    }
+    if (Test-Tidy11EnterpriseOnlyPolicy) {
+        Write-Warn "Edition $((Get-Tidy11WindowsRelease).Edition): the agent and Settings agent policies are documented for Enterprise/Education only and may be ignored."
     }
 
     # --- App privacy: generative AI + system AI models ---
@@ -719,7 +794,7 @@ function Invoke-CopilotNative {
         'HubsSidebarEnabled','CopilotPageContext','EdgeEntraCopilotPageContext',
         'EdgeHistoryAISearchEnabled','ComposeInlineEnabled','BuiltInAIAPIsEnabled',
         'AIGenThemesEnabled','ShareBrowsingHistoryWithCopilotSearchAllowed',
-        'Microsoft365CopilotChatIconEnabled'
+        'Microsoft365CopilotChatIconEnabled','EdgeCopilotEnabled'
     )
     foreach ($k in $edgeKeys) {
         Invoke-Safely { Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' $k 'DWord' $e } "Edge: $k"
@@ -1158,8 +1233,17 @@ function Invoke-ClassicApps {
 function Invoke-AIAppxRemoval {
     param([bool]$Revert)
     if ($Revert) {
+        foreach ($hive in 'HKLM:','HKCU:') {
+            Invoke-Safely { Remove-RegValue "$hive\SOFTWARE\Policies\Microsoft\Windows\WindowsAI" 'RemoveMicrosoftCopilotApp' } "$hive RemoveMicrosoftCopilotApp policy cleared"
+        }
         Write-Warn "Appx removal is not auto-reversible. To restore, reinstall from Microsoft Store."
         return
+    }
+    # Microsoft's own one-time uninstall policy (25H2 with the April 2026
+    # update, 26H1): removes the Copilot app where it was not installed by the
+    # user and not launched recently. Complements the Appx removal below.
+    foreach ($hive in 'HKLM:','HKCU:') {
+        Invoke-Safely { Set-Reg "$hive\SOFTWARE\Policies\Microsoft\Windows\WindowsAI" 'RemoveMicrosoftCopilotApp' 'DWord' 1 } "$hive RemoveMicrosoftCopilotApp policy"
     }
     $patterns = @(
         'Microsoft.Copilot*',
@@ -1204,6 +1288,7 @@ function Invoke-Verification {
         else       { Write-FAIL "VERIFY $desc" }
     }
     Write-Info "=== Verification mode (read-only) ==="
+    Write-Tidy11ReleaseInfo
     $script:total = 0; $script:pass = 0
     TCheck 'DiagTrack disabled'         { (Get-Service DiagTrack -ErrorAction SilentlyContinue).StartType -eq 'Disabled' }
     TCheck 'lfsvc disabled'             { (Get-Service lfsvc -ErrorAction SilentlyContinue).StartType -eq 'Disabled' }
@@ -1211,6 +1296,9 @@ function Invoke-Verification {
     TCheck 'Copilot HKCU policy'        { Test-RegValue 'HKCU:\Software\Policies\Microsoft\Windows\WindowsCopilot' 'TurnOffWindowsCopilot' 1 }
     TCheck 'Copilot HKLM policy'        { Test-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot' 'TurnOffWindowsCopilot' 1 }
     TCheck 'Recall disabled'            { Test-RegValue 'HKCU:\Software\Policies\Microsoft\Windows\WindowsAI' 'DisableAIDataAnalysis' 1 }
+    TCheck 'Agent workspaces off'       { Test-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'DisableAgentWorkspaces' 2 }
+    TCheck 'Agent connectors off'       { Test-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'DisableAgentConnectors' 2 }
+    TCheck 'Edge Copilot off'           { Test-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'EdgeCopilotEnabled' 0 }
     TCheck 'Widgets policy off'         { Test-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Dsh' 'AllowNewsAndInterests' 0 }
     TCheck 'Bing search off'            { Test-RegValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search' 'BingSearchEnabled' 0 }
     TCheck 'Web search policy off'      { Test-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search' 'DisableWebSearch' 1 }
@@ -1401,6 +1489,7 @@ function New-Tidy11Snapshot {
         @{ Key = 'HKLM\SOFTWARE\Policies\Microsoft\office';                                    File = 'HKLM_Policies_Office.reg' }
         @{ Key = 'HKLM\SOFTWARE\Policies\Microsoft\MicrosoftAccount';                          File = 'HKLM_Policies_MSA.reg' }
         @{ Key = 'HKLM\SOFTWARE\Policies\Microsoft\Dsh';                                       File = 'HKLM_Policies_Dsh.reg' }
+        @{ Key = 'HKLM\SOFTWARE\Policies\WindowsNotepad';                                      File = 'HKLM_Policies_Notepad.reg' }
         @{ Key = 'HKLM\SOFTWARE\Policies\Microsoft\Windows Defender';                          File = 'HKLM_Policies_Defender.reg' }
         @{ Key = 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies';                    File = 'HKLM_CV_Policies.reg' }
         @{ Key = 'HKLM\SYSTEM\ControlSet001\Control\FeatureManagement\Overrides\8';            File = 'HKLM_FeatureManagement.reg' }

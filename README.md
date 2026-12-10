@@ -40,7 +40,7 @@ If any of the above is a dealbreaker for you, don't use Tidy11.
   - Windows System Restore point (enabled automatically if disabled).
   - Tidy11's own snapshot with registry exports, services, scheduled tasks, firewall rules, `hosts` backup, and a net-new-value log for clean deletion.
 - **Config recipes**: save your exact checkbox selection as JSON and replay on another machine.
-- **Verification mode**: read-only 16-check audit to see what a Windows feature update re-enabled.
+- **Verification mode**: read-only 19-check audit to see what a Windows feature update re-enabled.
 - **Edition-aware**: telemetry minimum values auto-adjust for Home / Pro / Enterprise.
 
 ---
@@ -86,7 +86,8 @@ If anything goes wrong, you have three independent rollback paths:
 
 ## Requirements
 
-- Windows 11 (all editions). Windows 10 also works for the PS1 side; some Copilot-specific keys are no-ops.
+- Windows 11 (all editions), checked against 24H2 (build 26100), 25H2 (26200) and 26H1 (28000). Windows 10 also works for the PS1 side; some Copilot-specific keys are no-ops.
+- The Settings agent and agent policies are documented by Microsoft for Enterprise / Education / IoT Enterprise; Pro may ignore them.
 - **Windows PowerShell 5.1** (`powershell.exe`). The WPF GUI requires the `PresentationFramework` assembly stack that is only available in classic PowerShell — `pwsh` 7+ will refuse to launch with a clear error.
 - Administrator rights (the scripts auto-elevate).
 
@@ -99,7 +100,7 @@ No internet required at runtime. All AI/Copilot/telemetry logic is native in the
 Covered by the Quickstart above. A few extras worth knowing:
 
 - **Save Config Recipe…** → export your exact selections as `tidy11-recipe.json` for later reuse or cross-machine replication.
-- **Verify (read-only)** → runs a 16-check audit without touching anything. Handy after a Windows feature update to see what Microsoft re-enabled.
+- **Verify (read-only)** → runs a 19-check audit without touching anything. Handy after a Windows feature update to see what Microsoft re-enabled.
 - **Restore from Snapshot…** → pick any snapshot folder, confirm, done. The restore does everything in the right order: re-imports registry exports, deletes net-new values Tidy11 created, auto-chains `Tidy11-Revert.reg` if present, restores services/tasks/firewall differentially, and restores the `hosts` file.
 
 ---
@@ -181,6 +182,19 @@ Or drop `Tidy11.reg` into your reference image's `FirstLogonCommands` via unatte
 
 ---
 
+## Scenario 5 — LiteDeploy (on-prem fleet, no Intune)
+
+[LiteDeploy](https://github.com/svtica/LiteDeploy) ships a `Tidy11` update module (`modules/Tidy11.ps1`, signed with the LiteDeploy release) that carries the same baseline as `Tidy11-Remediate.ps1` + `Tidy11-User.ps1`. LiteDeploy runs it as SYSTEM on each computer:
+
+- **Check**: machine policies, services and the user values of the users logged on, against the baseline: `uptodate`, or `outdated` with the differences.
+- **Update**: applies the baseline to HKLM, every loaded user hive and the Default profile, disables the services and telemetry tasks, then checks again.
+- **Presets**: `Preset` = `Safe` (every setting but package removal, gaming included: meant for corporate workstations), `Full` (everything, removal of the AI and consumer app packages included) or `AIOnly` (Copilot and AI settings only); each category (`PaintAI`, `EdgeAI`, `Telemetry`, `Ads`, `WebSearch`, `Xbox`, `RemoveConsumerApps`...) can be forced to `yes` or `no`, and `ExtraPackages` lists other packages to remove.
+- **Revert** (`Mode` parameter): removes what the selected settings set.
+
+Add `module:Tidy11` in *Software catalog...*, check one or two test computers, then add it to the profile of the scheduled updates so computers that drift after a feature update are fixed at the next run. Parameters and details: LiteDeploy's [`docs/modules/Tidy11.md`](https://github.com/svtica/LiteDeploy/blob/main/docs/modules/Tidy11.md) ([français](https://github.com/svtica/LiteDeploy/blob/main/docs/modules/Tidy11.fr.md)).
+
+---
+
 ## What Tidy11 removes or disables
 
 Items are grouped by category. Full per-setting reference with registry paths and default values is in [`Tidy11-Reference.md`](Tidy11-Reference.md).
@@ -188,11 +202,11 @@ Items are grouped by category. Full per-setting reference with registry paths an
 | Category | Targets |
 |---|---|
 | **Windows Copilot** | `TurnOffWindowsCopilot` policy, Copilot Appx package (optional), taskbar button, hardware Copilot key, AppPrivacy generative-AI access |
-| **Recall / WindowsAI** | `DisableAIDataAnalysis`, `AllowRecallEnablement=0`, Click To Do, Settings Agent, Agent Connectors/Workspaces |
+| **Recall / WindowsAI** | `DisableAIDataAnalysis`, `AllowRecallEnablement=0`, `AllowRecallExport=0`, Recall data providers, Click To Do, Settings Agent, Agent Connectors/Workspaces (`2` = force disable). Optional with Appx removal: Microsoft's `RemoveMicrosoftCopilotApp` policy |
 | **Paint AI** | Cocreator, Generative Fill/Erase, Image Creator, Remove Background |
-| **Edge** | Copilot sidebar, Compose inline, AI themes, History AI search, startup boost, background mode. Optional opt-in: lock the default search engine to **DuckDuckGo** instead of Bing. |
+| **Edge** | `EdgeCopilotEnabled=0`, Copilot sidebar, Compose inline, AI themes, History AI search, startup boost, background mode. Optional opt-in: lock the default search engine to **DuckDuckGo** instead of Bing. |
 | **Office Copilot** | HKLM master policy + per-user Word/Excel/PPT/OneNote/Outlook toggles + Outlook BusinessChat add-in |
-| **Notepad AI** | `CopilotEnabled`, `AIFeaturesEnabled`, `ShowAIFeatures` |
+| **Notepad AI** | `WindowsNotepad!DisableAIFeatures` policy, `CopilotEnabled`, `AIFeaturesEnabled`, `ShowAIFeatures` |
 | **Telemetry** | DiagTrack service, dmwappushservice, 6 scheduled task paths, outbound FQDN firewall blocks (v10.events, settings-win, vortex-win), `AllowTelemetry`, Advertising ID, Windows Error Reporting |
 | **Ads / Recommendations** | Windows Spotlight, Consumer features, SoftLanding, 20+ ContentDeliveryManager keys, Start Recommended section |
 | **MSA nudges** (optional) | `NoConnectedUser`, `DisableMSA`, `DisableUserAuth`, SCOOBE upsell |
@@ -235,6 +249,7 @@ Restore runs in the right order: reimport captured registry → delete net-new v
 - **`XboxGipSvc` disable** can break non-Xbox USB/Bluetooth gamepads because it handles generic HID gamepad input. Leave it off unless you're sure.
 - **MSA strict block (value=3)** can prevent users from signing into Store/Xbox/Teams personal. Test first.
 - **Paint / Notepad AI keys**: recent builds store prefs in a WinAppSDK `settings.dat` instead of registry. The registry keys are best-effort; the in-app toggle is the reliable fallback.
+- **Upgrading from an earlier Tidy11:** earlier versions wrote `1` to `DisableAgentWorkspaces`, `DisableAgentConnectors` and `DisableRemoteAgentConnectors`. Those policies are enums where `1` means *force enable*; run a DISABLE pass (or let the Intune remediation run: the detection script flags the old value) to write `2`.
 - **Appx removal is irreversible** by the snapshot system. The GUI shows a second confirmation dialog before running it.
 
 ---

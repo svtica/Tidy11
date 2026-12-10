@@ -48,6 +48,11 @@ Write-Output "=== Tidy11 user-context pass starting (user: $env:USERNAME) ==="
 Set-Reg 'HKCU:\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot' 'TurnOffWindowsCopilot' 'DWord' 1
 Set-Reg 'HKCU:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI'      'DisableAIDataAnalysis' 'DWord' 1
 Set-Reg 'HKCU:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI'      'DisableClickToDo'      'DWord' 1
+Set-Reg 'HKCU:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI'      'DisableRecallDataProviders' 'DWord' 1
+# Agent policies are device-scope only: clear values written here by Tidy11 <= 1.0
+foreach ($n in 'DisableAgentConnectors','DisableAgentWorkspaces','DisableRemoteAgentConnectors','DisableSettingsAgent') {
+    Remove-ItemProperty -Path 'HKCU:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' -Name $n -ErrorAction SilentlyContinue
+}
 Set-Reg 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' 'ShowCopilotButton' 'DWord' 0
 Set-Reg 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' 'TaskbarCompanion'  'DWord' 0
 Set-Reg 'HKCU:\Software\Microsoft\Windows\Shell\ClickToDo'         'DisableClickToDo' 'DWord' 1
