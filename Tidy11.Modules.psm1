@@ -351,6 +351,12 @@ function Remove-BlockDomain {
     }
 }
 
+# --- Tidy11 version -----------------------------------------------------
+# Written to config recipes and snapshot manifests, shown in the window title.
+$script:Tidy11Version = '1.1'
+
+function Get-Tidy11Version { return $script:Tidy11Version }
+
 # --- Windows release detection -------------------------------------------
 # Build -> feature update. 26H1 (build 28000) ships only on new hardware
 # platforms and is not an upgrade target for 24H2/25H2 devices; the policies
@@ -383,7 +389,7 @@ function Test-Tidy11EnterpriseOnlyPolicy {
 
 function Write-Tidy11ReleaseInfo {
     $r = Get-Tidy11WindowsRelease
-    Write-Info "Windows 11 $($r.Release) - build $($r.Build).$($r.UBR) - edition $($r.Edition)"
+    Write-Info "Tidy11 $script:Tidy11Version - Windows 11 $($r.Release) - build $($r.Build).$($r.UBR) - edition $($r.Edition)"
     if (-not $r.Known) {
         Write-Warn "Build $($r.Build) is newer than the builds Tidy11 was checked against (up to 28000 / 26H1). Run Verify afterwards."
     }
@@ -1324,7 +1330,7 @@ function Export-Tidy11Config {
     )
     $config = [pscustomobject]@{
         tool        = 'Tidy11'
-        version     = '1.0'
+        version     = $script:Tidy11Version
         created     = (Get-Date).ToString('o')
         createdBy   = "$env:COMPUTERNAME\$env:USERNAME"
         description = $Description
@@ -1554,7 +1560,7 @@ function New-Tidy11Snapshot {
     $edition = try { (Get-ComputerInfo -Property WindowsEditionId -ErrorAction Stop).WindowsEditionId } catch { 'unknown' }
     $manifest = [pscustomobject]@{
         tool         = 'Tidy11'
-        version      = '1.0'
+        version      = $script:Tidy11Version
         created      = (Get-Date).ToString('o')
         hostname     = $env:COMPUTERNAME
         user         = "$env:USERDOMAIN\$env:USERNAME"

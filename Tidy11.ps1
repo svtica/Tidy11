@@ -103,7 +103,7 @@ Import-Module $modulePath -Force -DisableNameChecking
 [xml]$xaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Tidy11 - Cleanup, Privacy, Copilot Removal"
+        Title="Tidy11 $(Get-Tidy11Version) - Cleanup, Privacy, Copilot Removal"
         Height="900" Width="900"
         WindowStartupLocation="CenterScreen"
         Background="#1a1a1a">
